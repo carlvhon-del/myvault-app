@@ -1,0 +1,22 @@
+{
+  "name": "MyVault \u2013 Private Organizer",
+  "short_name": "MyVault",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f7f8fa",
+  "theme_color": "#f7f8fa",
+  "description": "Offline-first passwords, notes, tasks and travel organizer.",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
