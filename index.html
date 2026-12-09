@@ -35,7 +35,10 @@
     <section id="workspace" class="hidden">
       <header class="topbar">
         <div><div class="eyebrow">YOUR PRIVATE SPACE</div><h1 id="page-title">Passwords</h1></div>
-        <button class="icon-button" id="add-button" aria-label="Add new item">＋</button>
+        <div class="header-actions">
+          <button class="icon-button" id="backup-button" aria-label="Backup and restore">⚙</button>
+          <button class="icon-button" id="add-button" aria-label="Add new item">＋</button>
+        </div>
       </header>
       <div class="content">
         <section id="passwords-panel" class="panel">
@@ -86,6 +89,17 @@
         <button type="submit" class="primary" id="save-editor">Save</button>
       </div>
     </form>
+  </dialog>
+  <dialog id="backup-dialog">
+    <div class="backup-modal">
+      <div class="modal-head"><h2>Backup & Restore</h2><button class="close" id="close-backup" aria-label="Close">×</button></div>
+      <p class="backup-intro">Create an encrypted copy of your entire vault, or restore one from a backup file.</p>
+      <button class="primary full" id="export-backup">Create encrypted backup</button>
+      <label class="backup-file-button" for="restore-file">Choose backup file to restore</label>
+      <input id="restore-file" type="file" accept=".myvault,.json,application/json" class="hidden">
+      <p class="tiny muted">Backups contain encrypted data only. Restore requires the same master password used when the backup was created. Save a copy in iCloud Drive and another safe location.</p>
+      <p class="error" id="backup-error" role="alert"></p>
+    </div>
   </dialog>
   <div id="toast" class="toast" role="status"></div>
   <script src="app.js"></script>

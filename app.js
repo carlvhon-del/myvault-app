@@ -14,6 +14,57 @@ async function encryptVault(){const iv=bytes(12), plain=new TextEncoder().encode
 async function decryptVault(){const box=JSON.parse(localStorage.getItem(DB_KEY));const plain=await crypto.subtle.decrypt({name:"AES-GCM",iv:unb64(box.iv)},key,unb64(box.cipher));vault=JSON.parse(new TextDecoder().decode(plain))}
 function hasVault(){return !!localStorage.getItem(DB_KEY)}
 function gateSetup(){ $("gate-copy").textContent="Create a master password to encrypt your private vault."; $("gate-submit").textContent="Create MyVault"; $("confirm-wrap").classList.remove("hidden"); $("master").autocomplete="new-password"; $("gate-hint").textContent="Choose a strong password you can remember. It is not stored anywhere. If you forget it, your data cannot be recovered."; }
+
+// Encrypted backup export/import. The file contains the existing AES-GCM
+// ciphertext and PBKDF2 salt; no plaintext vault records or master password.
+$("backup-button").addEventListener("click",()=>{$("backup-error").textContent="";$("backup-dialog").showModal()});
+$("close-backup").addEventListener("click",()=>$("backup-dialog").close());
+$("export-backup").addEventListener("click",async()=>{
+  try{
+    if(!key || !vault) throw Error("Unlock your vault before creating a backup.");
+    const payload={
+      format:"MYVAULT_ENCRYPTED_BACKUP",
+      version:1,
+      createdAt:new Date().toISOString(),
+      kdf:{name:"PBKDF2",hash:"SHA-256",iterations:ITERATIONS},
+      encryption:{name:"AES-GCM",keyLength:256},
+      salt:localStorage.getItem(SALT_KEY),
+      vault:JSON.parse(localStorage.getItem(DB_KEY))
+    };
+    const blob=new Blob([JSON.stringify(payload,null,2)],{type:"application/json"});
+    const file=new File([blob],"MyVault-Encrypted-Backup-"+new Date().toISOString().slice(0,10)+".myvault",{type:"application/json"});
+    if(navigator.canShare && navigator.canShare({files:[file]})){
+      await navigator.share({files:[file],title:"MyVault encrypted backup",text:"Encrypted MyVault backup. Keep it private."});
+      toast("Choose Save to Files, then iCloud Drive if desired.");
+    }else{
+      const url=URL.createObjectURL(blob),a=document.createElement("a");
+      a.href=url;a.download=file.name;document.body.appendChild(a);a.click();a.remove();
+      setTimeout(()=>URL.revokeObjectURL(url),1500);
+      toast("Backup downloaded. Move it to iCloud Drive in Files.");
+    }
+    $("backup-error").textContent="";
+  }catch(err){$("backup-error").textContent=err.message||"Backup could not be created."}
+});
+$("restore-file").addEventListener("change",async e=>{
+  const file=e.target.files?.[0]; if(!file)return;
+  try{
+    const payload=JSON.parse(await file.text());
+    if(payload.format!=="MYVAULT_ENCRYPTED_BACKUP" || payload.version!==1 || !payload.salt || !payload.vault?.iv || !payload.vault?.cipher) throw Error("This doesn't look like a valid MyVault backup.");
+    const pass=prompt("Enter the master password used when this backup was created. The current vault will be replaced.");
+    if(pass===null){e.target.value="";return}
+    const candidateKey=await derive(pass,unb64(payload.salt));
+    const plain=await crypto.subtle.decrypt({name:"AES-GCM",iv:unb64(payload.vault.iv)},candidateKey,unb64(payload.vault.cipher));
+    const candidateVault=JSON.parse(new TextDecoder().decode(plain));
+    if(!candidateVault || !Array.isArray(candidateVault.passwords) || !Array.isArray(candidateVault.notes) || !Array.isArray(candidateVault.tasks) || !Array.isArray(candidateVault.trips)) throw Error("Backup contents are invalid.");
+    if(!confirm("Restore this backup and replace the data currently on this device? This cannot be undone.")){e.target.value="";return}
+    localStorage.setItem(SALT_KEY,payload.salt);
+    localStorage.setItem(DB_KEY,JSON.stringify(payload.vault));
+    key=candidateKey;vault=candidateVault;
+    $("backup-dialog").close();render();toast("Backup restored successfully.");
+  }catch(err){$("backup-error").textContent="Restore failed. Check the file and master password."; }
+  finally{e.target.value=""}
+});
+
 $("gate-form").addEventListener("submit",async e=>{e.preventDefault();$("gate-error").textContent="";const pass=$("master").value;
  try{
   if(!hasVault()){
