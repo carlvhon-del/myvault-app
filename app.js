@@ -84,8 +84,19 @@ $("task-filters").addEventListener("click",e=>{const b=e.target.closest("[data-f
 $("password-search").addEventListener("input",renderPasswords);$("note-search").addEventListener("input",renderNotes);
 function render(){renderPasswords();renderNotes();renderTasks();renderTrips()}
 function esc(s=""){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
-function renderPasswords(){const q=$("password-search").value.toLowerCase();const arr=vault.passwords.filter(x=>(x.title+" "+x.username+" "+x.website).toLowerCase().includes(q));$("password-list").innerHTML=arr.map(x=>`<article class="entry"><div class="entry-main"><div class="entry-title">${esc(x.title)}</div><div class="entry-sub">${esc(x.username)}${x.website?" · "+esc(x.website):""}</div></div><div class="entry-actions"><button class="small-action" data-reveal="${x.id}">Show</button><button class="small-action" data-copy="${x.id}">Copy</button></div></article>`).join("");$("password-empty").classList.toggle("hidden",arr.length>0)}
-$("password-list").addEventListener("click",async e=>{const reveal=e.target.dataset.reveal,copy=e.target.dataset.copy;if(reveal){const item=vault.passwords.find(x=>x.id===reveal);alert("Password for "+item.title+":\n"+item.password)}if(copy){const item=vault.passwords.find(x=>x.id===copy);await navigator.clipboard.writeText(item.password);toast("Password copied. Clear your clipboard when finished.")}});
+function renderPasswords(){
+ const q=$("password-search").value.toLowerCase();
+ const arr=vault.passwords.filter(x=>(x.title+" "+x.username+" "+x.website).toLowerCase().includes(q));
+ $("password-list").innerHTML=arr.map(x=>`<article class="entry password-entry"><div class="account-logo">${x.logo?`<img src="${x.logo}" alt="">`:`<span>${esc((x.title||"?").trim().charAt(0).toUpperCase())}</span>`}</div><div class="entry-main"><div class="entry-title">${esc(x.title)}</div><div class="entry-sub">${esc(x.username)}${x.website?" · "+esc(x.website):""}</div></div><div class="entry-actions password-actions"><button class="small-action" data-reveal="${x.id}">Show</button><button class="small-action" data-copy="${x.id}">Copy</button><button class="small-action" data-edit-password="${x.id}">Edit</button><button class="small-action danger-action" data-delete-password="${x.id}">Delete</button></div></article>`).join("");
+ $("password-empty").classList.toggle("hidden",arr.length>0)
+}
+$("password-list").addEventListener("click",async e=>{
+ const reveal=e.target.dataset.reveal,copy=e.target.dataset.copy,edit=e.target.dataset.editPassword,del=e.target.dataset.deletePassword;
+ if(reveal){const item=vault.passwords.find(x=>x.id===reveal);if(item)alert("Password for "+item.title+":\\n"+item.password)}
+ if(copy){const item=vault.passwords.find(x=>x.id===copy);if(item){await navigator.clipboard.writeText(item.password);toast("Password copied. Clear your clipboard when finished.")}}
+ if(edit)openEditor("passwords",edit);
+ if(del){const item=vault.passwords.find(x=>x.id===del);if(item&&confirm("Delete the saved password for "+item.title+"? This cannot be undone.")){vault.passwords=vault.passwords.filter(x=>x.id!==del);await persist();renderPasswords();toast("Password deleted.")}}
+});
 function renderNotes(){const q=$("note-search").value.toLowerCase();const arr=vault.notes.filter(x=>(x.title+" "+x.body).toLowerCase().includes(q));$("note-list").innerHTML=arr.map(x=>`<article class="entry"><div class="entry-main"><div class="entry-title">${esc(x.title)}</div><div class="entry-sub">${esc(x.body.slice(0,100))}</div></div><div class="entry-actions"><button class="small-action" data-edit-note="${x.id}">Edit</button><button class="small-action" data-del-note="${x.id}">×</button></div></article>`).join("");$("note-empty").classList.toggle("hidden",arr.length>0)}
 $("note-list").addEventListener("click",e=>{if(e.target.dataset.editNote)openEditor("notes",e.target.dataset.editNote);if(e.target.dataset.delNote){vault.notes=vault.notes.filter(x=>x.id!==e.target.dataset.delNote);persist().then(render)}});
 function renderTasks(){const arr=vault.tasks.filter(x=>taskFilter==="all"||(taskFilter==="open"&&!x.done)||(taskFilter==="done"&&x.done));$("task-list").innerHTML=arr.map(x=>`<article class="entry ${x.done?"done":""}"><input class="task-check" type="checkbox" ${x.done?"checked":""} data-task="${x.id}" aria-label="Complete task"><div class="entry-main"><div class="entry-title">${esc(x.title)}</div></div><button class="small-action" data-del-task="${x.id}">×</button></article>`).join("");$("task-empty").classList.toggle("hidden",arr.length>0)}
@@ -94,18 +105,38 @@ $("task-list").addEventListener("click",e=>{const id=e.target.dataset.delTask;if
 function renderTrips(){$("trip-count").textContent=vault.trips.length+" saved";$("trip-list").innerHTML=vault.trips.map(x=>`<article class="entry"><div class="entry-main"><div class="entry-title">✈ ${esc(x.destination)}</div><div class="entry-sub">${esc(x.dates)}${x.notes?" · "+esc(x.notes):""}</div></div><button class="small-action" data-del-trip="${x.id}">×</button></article>`).join("");$("trip-empty").classList.toggle("hidden",vault.trips.length>0)}
 $("trip-list").addEventListener("click",e=>{const id=e.target.dataset.delTrip;if(id){vault.trips=vault.trips.filter(x=>x.id!==id);persist().then(renderTrips)}});
 function field(label,name,placeholder="",type="text",value=""){return `<div class="field"><label for="f-${name}">${label}</label>${type==="textarea"?`<textarea id="f-${name}" name="${name}" placeholder="${placeholder}">${esc(value)}</textarea>`:`<input id="f-${name}" name="${name}" type="${type}" placeholder="${placeholder}" value="${esc(value)}" ${type==="password"?"autocomplete=\"new-password\"":""}>`}</div>`}
-function openEditor(kind=activeTab,id=null){editRef=id;const item=id?(kind==="note"?vault.notes:kind==="passwords"?vault.passwords:kind==="todo"?vault.tasks:vault.trips).find(x=>x.id===id):null;let html="",title="";
- if(kind==="passwords"){title="New password";html=field("Account name","title","e.g. Email") + field("Username or email","username","name@example.com") + field("Website (optional)","website","https://example.com") + field("Password","password","Enter password","password")}
+function openEditor(kind=activeTab,id=null){
+ editRef=id;
+ const item=id?(kind==="notes"?vault.notes:kind==="passwords"?vault.passwords:kind==="todo"?vault.tasks:vault.trips).find(x=>x.id===id):null;
+ let html="",title="";
+ if(kind==="passwords"){
+  title=item?"Edit password":"New password";
+  html=field("Account name","title","e.g. Email","text",item?.title)+field("Username or email","username","name@example.com","text",item?.username)+field("Website (optional)","website","https://example.com","url",item?.website)+field("Password","password","Enter password","password",item?.password)+`<div class="field"><label for="f-logo">Account logo (optional)</label><input id="f-logo" name="logo" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml"><small class="field-hint">${item?.logo?"Choose a new image to replace the current logo. Leave empty to keep it.":"Upload a small logo image for this account."}</small></div>`;
+ }
  if(kind==="notes"){title=item?"Edit note":"New note";html=field("Title","title","Note title","text",item?.title)+field("Note","body","Write something...","textarea",item?.body)}
  if(kind==="todo"){title="New task";html=field("Task","title","What needs doing?")}
  if(kind==="travel"){title="New trip";html=field("Destination","destination","Where are you going?")+field("Dates","dates","e.g. 12–18 June")+field("Travel notes","notes","Booking details, reminders...","textarea")}
- $("editor-title").textContent=title;$("editor-fields").innerHTML=html;$("editor").showModal()}
+ $("editor-title").textContent=title;$("editor-fields").innerHTML=html;$("editor").showModal()
+}
 $("cancel-editor").addEventListener("click",()=>$("editor").close());
-$("editor-form").addEventListener("submit",async e=>{e.preventDefault();const f=new FormData(e.target),v=n=>String(f.get(n)||"").trim();
- if(activeTab==="passwords"){if(!v("title")||!v("password"))return toast("Account name and password are required.");vault.passwords.unshift({id:uid(),title:v("title"),username:v("username"),website:v("website"),password:v("password")})}
+$("editor-form").addEventListener("submit",async e=>{
+ e.preventDefault();const f=new FormData(e.target),v=n=>String(f.get(n)||"").trim();
+ if(activeTab==="passwords"){
+  if(!v("title")||!v("password"))return toast("Account name and password are required.");
+  const existing=editRef?vault.passwords.find(x=>x.id===editRef):null;let logo=existing?.logo||"";
+  const file=f.get("logo");
+  if(file instanceof File&&file.size){
+   if(!file.type.startsWith("image/"))return toast("Please choose an image file.");
+   if(file.size>500*1024)return toast("Please use a logo smaller than 500 KB.");
+   logo=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=()=>reject(new Error("Logo could not be read."));reader.readAsDataURL(file)});
+  }
+  const record={id:existing?.id||uid(),title:v("title"),username:v("username"),website:v("website"),password:v("password"),logo};
+  if(existing)Object.assign(existing,record);else vault.passwords.unshift(record);
+ }
  if(activeTab==="notes"){if(!v("title"))return toast("Please add a title.");if(editRef){const n=vault.notes.find(x=>x.id===editRef);n.title=v("title");n.body=v("body")}else vault.notes.unshift({id:uid(),title:v("title"),body:v("body")})}
  if(activeTab==="todo"){if(!v("title"))return toast("Please enter a task.");vault.tasks.unshift({id:uid(),title:v("title"),done:false})}
  if(activeTab==="travel"){if(!v("destination"))return toast("Please enter a destination.");vault.trips.unshift({id:uid(),destination:v("destination"),dates:v("dates"),notes:v("notes")})}
- await persist();$("editor").close();render();toast("Saved securely on this device.")});
+ await persist();$("editor").close();render();toast("Saved securely on this device.")
+});
 document.addEventListener("visibilitychange",()=>{if(document.hidden&&key){key=null;vault=null;$("workspace").classList.add("hidden");$("gate").classList.remove("hidden");$("gate-copy").textContent="Vault locked. Enter your master password to continue."; $("gate-submit").textContent="Unlock MyVault";$("confirm-wrap").classList.add("hidden")}});
 if("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("./sw.js").catch(()=>{});
